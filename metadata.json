@@ -1,0 +1,6 @@
+{
+  "name": "Te Whakaata o Matariki",
+  "description": "Interactive serene lake reflection observatory mapping the Matariki stars to Central North Island Maunga, planetary near-reflections, and the Taupō–Iluru–Red Rain light-memory sequence with storytelling audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
