@@ -4,6 +4,7 @@ import {
   MAUNGA_STAR_NODES,
   COSMOLOGY_STAGES,
   FULL_TRUTH_NARRATION,
+  NORTH_ISLAND_UPLIFT_SYNTHESIS,
   MaungaStarNode,
   PlanetaryReflection,
   CelestialFeature,
@@ -66,6 +67,7 @@ export default function App() {
   const [showCelestialSky, setShowCelestialSky] = useState(true);
   const [redRainActive, setRedRainActive] = useState(false);
   const [showTrajectoryArc, setShowTrajectoryArc] = useState(true);
+  const [upliftActive, setUpliftActive] = useState(false);
   const [activePreset, setActivePreset] = useState<CameraPresetId>('mirror');
   const [activeStageId, setActiveStageId] = useState(COSMOLOGY_STAGES[0].id);
 
@@ -99,6 +101,7 @@ export default function App() {
   const handleSelectEntity = useCallback(
     (entity: SelectedEntity, triggerAudio = true) => {
       clearTourChoreography();
+      setUpliftActive(false);
       setSelected(entity);
       const chimeHz = entity.item.chimeHz;
       const xRatio = entity.item.xRatio;
@@ -150,6 +153,7 @@ export default function App() {
   const handleSelectStage = useCallback(
     (stage: CosmologyStage) => {
       clearTourChoreography();
+      setUpliftActive(false);
       setActiveStageId(stage.id);
       setShowTrajectoryArc(true);
       if (stage.triggersRedRain) {
@@ -177,6 +181,7 @@ export default function App() {
   const handleFocusPrinciple = useCallback(
     (principle: OpticalPrinciple) => {
       clearTourChoreography();
+      setUpliftActive(false);
       setShowSightlines(true);
       setShowPlanets(true);
       if (principle.preset === 'cones') {
@@ -211,6 +216,7 @@ export default function App() {
     }
 
     clearTourChoreography();
+    setUpliftActive(false);
     setShowSightlines(true);
     setShowPlanets(true);
     setShowCelestialSky(true);
@@ -227,7 +233,7 @@ export default function App() {
       voiceName: FULL_TRUTH_NARRATION.voiceName,
     });
 
-    // Choreograph the 3D camera across the reflection, cones, NZ Milky Way/Abu Toru sky, Iluru & beams
+    // Choreograph the 3D camera across the reflection, cones, NZ Milky Way/Tautoru sky, Iluru & beams
     tourTimersRef.current = [
       window.setTimeout(() => setActivePreset('celestial'), 9500),
       window.setTimeout(() => setActivePreset('cones'), 19000),
@@ -251,6 +257,62 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const handleToggleUplift = useCallback(() => {
+    clearTourChoreography();
+    if (upliftActive) {
+      setUpliftActive(false);
+      if (audioState.activeId === NORTH_ISLAND_UPLIFT_SYNTHESIS.id) {
+        audioEngine.stopNarration();
+      }
+      return;
+    }
+    setUpliftActive(true);
+    setActivePreset('cones');
+    audioEngine.playRippleChime(392, 0.4, true);
+    if (
+      audioState.activeId === NORTH_ISLAND_UPLIFT_SYNTHESIS.id &&
+      audioState.narrationStatus === 'paused'
+    ) {
+      audioEngine.resumeNarration();
+    } else if (
+      !(
+        audioState.activeId === NORTH_ISLAND_UPLIFT_SYNTHESIS.id &&
+        (audioState.narrationStatus === 'playing' ||
+          audioState.narrationStatus === 'loading')
+      )
+    ) {
+      audioEngine.playNarration({
+        id: NORTH_ISLAND_UPLIFT_SYNTHESIS.id,
+        title: NORTH_ISLAND_UPLIFT_SYNTHESIS.title,
+        text: NORTH_ISLAND_UPLIFT_SYNTHESIS.storyScript,
+        style: NORTH_ISLAND_UPLIFT_SYNTHESIS.voiceStyle,
+        voiceName: NORTH_ISLAND_UPLIFT_SYNTHESIS.voiceName,
+      });
+    }
+  }, [
+    upliftActive,
+    audioState.activeId,
+    audioState.narrationStatus,
+    clearTourChoreography,
+  ]);
+
+  const handleStartUpliftStory = useCallback(() => {
+    clearTourChoreography();
+    setUpliftActive(true);
+    setActivePreset('cones');
+    audioEngine.playRippleChime(392, 0.4, true);
+    audioEngine.playNarration({
+      id: NORTH_ISLAND_UPLIFT_SYNTHESIS.id,
+      title: NORTH_ISLAND_UPLIFT_SYNTHESIS.title,
+      text: NORTH_ISLAND_UPLIFT_SYNTHESIS.storyScript,
+      style: NORTH_ISLAND_UPLIFT_SYNTHESIS.voiceStyle,
+      voiceName: NORTH_ISLAND_UPLIFT_SYNTHESIS.voiceName,
+    });
+    document
+      .getElementById('lake-mirror')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [clearTourChoreography]);
 
   const isNarrating = audioState.narrationStatus === 'playing';
   const isFullTourActive = audioState.activeId === FULL_TRUTH_NARRATION.id;
@@ -339,7 +401,7 @@ export default function App() {
               </h1>
               <p className="mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-slate-300">
                 Orbit a true-scale New Zealand and Tasman Sea map combining the
-                Milky Way, the Southern Cross, and Abu Toru—the Path of Three in
+                Milky Way, the Southern Cross, and Tautoru—the three stars in
                 The Pot of Orion’s Belt—above nine Maunga cones and Matariki,
                 while Iluru rises from underground at Taupō across the Tasman to
                 Australia.
@@ -396,6 +458,10 @@ export default function App() {
                 }}
                 isNarrating={isNarrating}
                 activeNarrationId={audioState.activeId}
+                narrationStatus={audioState.narrationStatus}
+                narrationProgress={audioState.progress}
+                upliftActive={upliftActive}
+                onToggleUplift={handleToggleUplift}
               />
             </div>
 
@@ -437,7 +503,7 @@ export default function App() {
           }
         />
 
-        {/* Aotearoa Sky Canopy (Milky Way, Southern Cross, Abu Toru) & 9 Maunga Index */}
+        {/* Aotearoa Sky Canopy (Milky Way, Southern Cross, Tautoru) & 9 Maunga Index */}
         <MaungaIndexGrid
           selectedId={selected.item.id}
           activeNarrationId={audioState.activeId}
@@ -465,6 +531,7 @@ export default function App() {
             })
           }
           onToggleRedRainAndArc={handleToggleRedRainAndArc}
+          onStartUpliftStory={handleStartUpliftStory}
         />
       </main>
 

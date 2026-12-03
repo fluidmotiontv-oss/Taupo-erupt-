@@ -28,7 +28,7 @@ export const MaungaIndexGrid: React.FC<Props> = ({
       aria-labelledby="maunga-index-heading"
       className="mx-auto max-w-[1360px] px-5 sm:px-8 py-16 border-t border-[#162033]"
     >
-      {/* Overhead Aotearoa Sky Canopy: Milky Way, Southern Cross & Abu Toru (The Pot / Orion's Belt) */}
+      {/* Overhead Aotearoa Sky Canopy: Milky Way, Southern Cross & Tautoru (The Pot / Orion's Belt) */}
       <div className="mb-14">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="max-w-2xl">
@@ -36,13 +36,13 @@ export const MaungaIndexGrid: React.FC<Props> = ({
               Overhead Sky Canopy · Combined Above Aotearoa
             </p>
             <h2 className="mt-2 font-serif text-3xl sm:text-4xl font-medium text-[#F4EFE4]">
-              Milky Way, Southern Cross & Abu Toru (The Pot)
+              Milky Way, Southern Cross & Tautoru (The Pot)
             </h2>
           </div>
           <p className="max-w-md text-sm leading-relaxed text-slate-400">
             Above New Zealand, the Milky Way carries Te Punga (the Southern
-            Cross) while Abu Toru—the Path of Three in The Pot of Orion’s
-            Belt—points straight across the northern sky toward Matariki.
+            Cross) while Tautoru—the three stars of Orion’s Belt in The
+            Pot—points straight across the northern sky toward Matariki.
           </p>
         </div>
 

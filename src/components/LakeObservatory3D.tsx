@@ -10,15 +10,18 @@ import {
   ChevronDown,
   ChevronUp,
   Sparkles,
+  Mountain,
 } from 'lucide-react';
 import {
   MAUNGA_STAR_NODES,
   PLANETARY_REFLECTIONS,
   CELESTIAL_FEATURES,
+  NORTH_ISLAND_UPLIFT_SYNTHESIS,
   MaungaStarNode,
   PlanetaryReflection,
   CelestialFeature,
 } from '../data/observatoryData';
+import { NarrationStatus } from '../utils/audioEngine';
 import {
   geoToWorld,
   NORTH_ISLAND_COAST,
@@ -26,15 +29,21 @@ import {
   SOUTH_ISLAND_COAST,
   AUSTRALIA_COAST,
   TASMANIA_COAST,
+  NORTH_ISLAND_MOUNTAINS,
   buildGeoPolygonMesh,
 } from '../three/geoMapData';
 import {
   createVolcanicConeGroup,
   createCalderaConduitGroup,
   createIluruTrajectoryGroup,
+  createNorthIslandMountainGroup,
+  createAucklandVolcanicFieldGroup,
+  createThermalCoastalSitesGroup,
   createRadialGlowTexture,
   createWaterNormalTexture,
+  createScintillatingStarMaterial,
   VolcanicConeParts,
+  NorthIslandMountainRig,
 } from '../three/proceduralGeometries';
 import {
   createOrientedVolumetricBeam,
@@ -65,8 +74,8 @@ export const CAMERA_PRESETS: CameraPreset[] = [
   {
     id: 'mirror',
     label: 'Shoreline Mirror',
-    position: [0.6, 3.2, 10.6],
-    target: [-0.9, 1.5, 0.2],
+    position: [0.6, 3.6, 11.4],
+    target: [-1.0, 1.4, 0.4],
   },
   {
     id: 'beams',
@@ -77,12 +86,12 @@ export const CAMERA_PRESETS: CameraPreset[] = [
   {
     id: 'cones',
     label: 'NZ Map & Matariki',
-    position: [4.0, 12.2, 9.8],
-    target: [-1.0, 0.5, 0.6],
+    position: [20.0, 31.0, 26.0],
+    target: [-2.5, 1.0, -5.5],
   },
   {
     id: 'celestial',
-    label: 'NZ Sky & Abu Toru',
+    label: 'NZ Sky & Tautoru',
     position: [34.0, 14.5, 42.0],
     target: [-10.0, 12.5, 0.0],
   },
@@ -111,6 +120,10 @@ interface Props {
   onChangePreset: (preset: CameraPresetId) => void;
   isNarrating: boolean;
   activeNarrationId: string | null;
+  narrationStatus: NarrationStatus;
+  narrationProgress: number;
+  upliftActive: boolean;
+  onToggleUplift: () => void;
 }
 
 // Pre-allocated math helpers outside animation loop (zero per-frame GC)
@@ -164,10 +177,19 @@ export const LakeObservatory3D: React.FC<Props> = ({
   onChangePreset,
   isNarrating,
   activeNarrationId,
+  narrationStatus,
+  narrationProgress,
+  upliftActive,
+  onToggleUplift,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [upliftHud, setUpliftHud] = useState<{
+    stageNum: string;
+    label: string;
+    percent: number;
+  } | null>(null);
   const [hoveredInfo, setHoveredInfo] = useState<{
     title: string;
     detail: string;
@@ -186,6 +208,9 @@ export const LakeObservatory3D: React.FC<Props> = ({
     activePreset,
     isNarrating,
     activeNarrationId,
+    narrationStatus,
+    narrationProgress,
+    upliftActive,
   });
   propsRef.current = {
     selected,
@@ -197,6 +222,9 @@ export const LakeObservatory3D: React.FC<Props> = ({
     activePreset,
     isNarrating,
     activeNarrationId,
+    narrationStatus,
+    narrationProgress,
+    upliftActive,
   };
 
   const triggerPresetTransitionRef = useRef<(presetId: CameraPresetId) => void>(
@@ -209,6 +237,12 @@ export const LakeObservatory3D: React.FC<Props> = ({
   useEffect(() => {
     triggerPresetTransitionRef.current(activePreset);
   }, [activePreset]);
+
+  useEffect(() => {
+    if (!upliftActive) {
+      setUpliftHud(null);
+    }
+  }, [upliftActive]);
 
   useEffect(() => {
     if (selected.kind === 'maunga') {
@@ -227,13 +261,13 @@ export const LakeObservatory3D: React.FC<Props> = ({
       const rx =
         selected.item.id === 'southern-cross-te-punga'
           ? -21.5
-          : selected.item.id === 'abu-toru-orions-belt'
+          : selected.item.id === 'tautoru-orions-belt'
             ? -11.5
             : -10.0;
       const rz =
         selected.item.id === 'southern-cross-te-punga'
           ? 21.0
-          : selected.item.id === 'abu-toru-orions-belt'
+          : selected.item.id === 'tautoru-orions-belt'
             ? -14.5
             : 4.0;
       spawnRippleAtRef.current(rx, rz, 0xf3dfb6, 5.5);
@@ -409,6 +443,9 @@ export const LakeObservatory3D: React.FC<Props> = ({
     const landGroup = new THREE.Group();
     scene.add(landGroup);
 
+    const northIslandCrustGroup = new THREE.Group();
+    landGroup.add(northIslandCrustGroup);
+
     const nzLandMat = new THREE.MeshStandardMaterial({
       color: 0x182534,
       roughness: 0.88,
@@ -421,7 +458,7 @@ export const LakeObservatory3D: React.FC<Props> = ({
       nzLandMat
     );
     nzNorthMesh.receiveShadow = !isSoftwareGl;
-    landGroup.add(nzNorthMesh);
+    northIslandCrustGroup.add(nzNorthMesh);
 
     const nzSouthMesh = buildGeoPolygonMesh(
       SOUTH_ISLAND_COAST,
@@ -456,38 +493,148 @@ export const LakeObservatory3D: React.FC<Props> = ({
     landGroup.add(tasmaniaMesh);
 
     // Crisp luminous coastline outlines
-    landGroup.add(createCoastOutlineLoop(NORTH_ISLAND_COAST, 0.25, 0x67b7c9, 0.55));
-    landGroup.add(createCoastOutlineLoop(LAKE_TAUPO_RING, 0.25, 0xe9dfc8, 0.65));
+    northIslandCrustGroup.add(
+      createCoastOutlineLoop(NORTH_ISLAND_COAST, 0.25, 0x67b7c9, 0.55)
+    );
+    northIslandCrustGroup.add(
+      createCoastOutlineLoop(LAKE_TAUPO_RING, 0.25, 0xe9dfc8, 0.65)
+    );
     landGroup.add(createCoastOutlineLoop(SOUTH_ISLAND_COAST, 0.25, 0x67b7c9, 0.45));
     landGroup.add(createCoastOutlineLoop(AUSTRALIA_COAST, 0.29, 0xd96b43, 0.55));
     landGroup.add(createCoastOutlineLoop(TASMANIA_COAST, 0.27, 0xd96b43, 0.45));
 
-    // 3. Background Celestial Starfield (InstancedMesh)
-    const starCount = 420;
-    const bgStarGeo = new THREE.SphereGeometry(0.18, 6, 6);
-    const bgStarMat = new THREE.MeshBasicMaterial({ color: 0xdfe6f2 });
-    const bgStars = new THREE.InstancedMesh(bgStarGeo, bgStarMat, starCount);
+    // 3. Multi-Layer Parallax Starfield & Cosmic Nebula Backdrop
     let seed = 42;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
-    for (let i = 0; i < starCount; i++) {
+    const starPalette = [
+      new THREE.Color(0xf7f2e6),
+      new THREE.Color(0x9dd8ea),
+      new THREE.Color(0xe6c99b),
+      new THREE.Color(0xc7d9f8),
+      new THREE.Color(0xdfe6f2),
+    ];
+
+    // Layer 3 (Farthest Infinity Shell): 540 crisp distant stars at r = 390..540 with GPU scintillation
+    const deepSkyParallaxGroup = new THREE.Group();
+    const deepStarCount = 540;
+    const deepStarGeo = new THREE.SphereGeometry(0.25, 6, 6);
+    const deepStarMat = createScintillatingStarMaterial(0xffffff, 0.95, 0.44, 0.18);
+    const deepStars = new THREE.InstancedMesh(
+      deepStarGeo,
+      deepStarMat,
+      deepStarCount
+    );
+    deepStars.frustumCulled = false;
+
+    const deepColors = new Float32Array(deepStarCount * 3);
+    const deepTwinkle = new Float32Array(deepStarCount * 2);
+
+    for (let i = 0; i < deepStarCount; i++) {
       const theta = rand() * Math.PI * 2;
-      const phi = rand() * Math.PI * 0.45;
-      const r = 340 + rand() * 140;
+      const phi = rand() * Math.PI * 0.54;
+      const r = 390 + rand() * 150;
       _dummy.position.set(
-        -120 + r * Math.sin(phi) * Math.cos(theta),
-        r * Math.cos(phi) + 12,
-        -40 + r * Math.sin(phi) * Math.sin(theta)
+        r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi) + 8,
+        r * Math.sin(phi) * Math.sin(theta)
       );
-      _dummy.scale.setScalar(0.5 + rand() * 1.4);
+      _dummy.scale.setScalar(0.55 + rand() * 1.45);
       _dummy.updateMatrix();
-      bgStars.setMatrixAt(i, _dummy.matrix);
+      deepStars.setMatrixAt(i, _dummy.matrix);
+
+      const col = starPalette[i % starPalette.length];
+      deepColors[i * 3] = col.r;
+      deepColors[i * 3 + 1] = col.g;
+      deepColors[i * 3 + 2] = col.b;
+      deepTwinkle[i * 2] = rand() * Math.PI * 2;
+      deepTwinkle[i * 2 + 1] = 0.65 + rand() * 2.15;
     }
-    bgStars.instanceMatrix.needsUpdate = true;
-    bgStars.computeBoundingSphere();
-    scene.add(bgStars);
+    deepStarGeo.setAttribute(
+      'aStarColor',
+      new THREE.InstancedBufferAttribute(deepColors, 3)
+    );
+    deepStarGeo.setAttribute(
+      'aTwinkle',
+      new THREE.InstancedBufferAttribute(deepTwinkle, 2)
+    );
+    deepStars.instanceMatrix.needsUpdate = true;
+    deepStars.computeBoundingSphere();
+    deepSkyParallaxGroup.add(deepStars);
+    scene.add(deepSkyParallaxGroup);
+
+    // Layer 2 (Mid-Depth Celestial Shell): 280 brighter parallax stars + 18 faint nebula wisps at r = 165..265
+    const midSkyParallaxGroup = new THREE.Group();
+    const midStarCount = 280;
+    const midStarGeo = new THREE.SphereGeometry(0.23, 6, 6);
+    const midStarMat = createScintillatingStarMaterial(0xffffff, 0.92, 0.38, 0.15);
+    const midStars = new THREE.InstancedMesh(
+      midStarGeo,
+      midStarMat,
+      midStarCount
+    );
+    midStars.frustumCulled = false;
+
+    const midColors = new Float32Array(midStarCount * 3);
+    const midTwinkle = new Float32Array(midStarCount * 2);
+
+    for (let i = 0; i < midStarCount; i++) {
+      const theta = rand() * Math.PI * 2;
+      const phi = 0.04 + rand() * Math.PI * 0.48;
+      const r = 165 + rand() * 100;
+      _dummy.position.set(
+        r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi) + 10,
+        r * Math.sin(phi) * Math.sin(theta)
+      );
+      _dummy.scale.setScalar(0.5 + rand() * 1.35);
+      _dummy.updateMatrix();
+      midStars.setMatrixAt(i, _dummy.matrix);
+
+      const col = starPalette[Math.floor(rand() * starPalette.length)];
+      midColors[i * 3] = col.r;
+      midColors[i * 3 + 1] = col.g;
+      midColors[i * 3 + 2] = col.b;
+      midTwinkle[i * 2] = rand() * Math.PI * 2;
+      midTwinkle[i * 2 + 1] = 0.8 + rand() * 1.9;
+    }
+    midStarGeo.setAttribute(
+      'aStarColor',
+      new THREE.InstancedBufferAttribute(midColors, 3)
+    );
+    midStarGeo.setAttribute(
+      'aTwinkle',
+      new THREE.InstancedBufferAttribute(midTwinkle, 2)
+    );
+    midStars.instanceMatrix.needsUpdate = true;
+    midStars.computeBoundingSphere();
+    midSkyParallaxGroup.add(midStars);
+
+    for (let i = 0; i < 18; i++) {
+      const theta = (i / 18) * Math.PI * 2 + rand() * 0.25;
+      const phi = 0.16 + rand() * 0.34;
+      const r = 190 + rand() * 65;
+      const wispMat = new THREE.SpriteMaterial({
+        map: starGlowTex,
+        color: i % 3 === 0 ? 0xe6c99b : 0x67b7c9,
+        transparent: true,
+        opacity: 0.075 + rand() * 0.06,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      });
+      const wisp = new THREE.Sprite(wispMat);
+      wisp.position.set(
+        r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi) + 14,
+        r * Math.sin(phi) * Math.sin(theta)
+      );
+      wisp.scale.setScalar(26 + rand() * 24);
+      midSkyParallaxGroup.add(wisp);
+    }
+    scene.add(midSkyParallaxGroup);
 
     // 4. World, Mirror Reflection, Beams, Planets, Trajectory & Ripples Groups
     const worldGroup = new THREE.Group();
@@ -505,7 +652,7 @@ export const LakeObservatory3D: React.FC<Props> = ({
     scene.add(ripplesGroup);
 
     const clickableMeshes: THREE.Object3D[] = [];
-    const beamShaderMaterials: THREE.ShaderMaterial[] = [];
+    const beamShaderMaterials: THREE.ShaderMaterial[] = [deepStarMat, midStarMat];
 
     const maungaConesMap = new Map<
       string,
@@ -527,7 +674,7 @@ export const LakeObservatory3D: React.FC<Props> = ({
 
       const upright = createVolcanicConeGroup(node, x, z, 0.22, false);
       const mirror = createVolcanicConeGroup(node, x, z, 0.22, true);
-      worldGroup.add(upright.group);
+      northIslandCrustGroup.add(upright.group);
       reflectionGroup.add(mirror.group);
       clickableMeshes.push(upright.hitTarget);
 
@@ -636,6 +783,36 @@ export const LakeObservatory3D: React.FC<Props> = ({
       });
     });
 
+    // 5a. Wider North Island Mountains, 70 Auckland Volcanic Cones & Coastal Hot Water Beaches
+    const niMountainRigs: {
+      rig: NorthIslandMountainRig;
+      isOffshore: boolean;
+      orderRatio: number;
+    }[] = [];
+
+    NORTH_ISLAND_MOUNTAINS.forEach((spec, idx) => {
+      const rig = createNorthIslandMountainGroup(spec, 0.22);
+      if (spec.isOffshoreIsland) {
+        worldGroup.add(rig.group);
+      } else {
+        northIslandCrustGroup.add(rig.group);
+      }
+      clickableMeshes.push(rig.hitTarget);
+      niMountainRigs.push({
+        rig,
+        isOffshore: Boolean(spec.isOffshoreIsland),
+        orderRatio: idx / Math.max(1, NORTH_ISLAND_MOUNTAINS.length - 1),
+      });
+    });
+
+    const aucklandFieldRig = createAucklandVolcanicFieldGroup(0.22);
+    northIslandCrustGroup.add(aucklandFieldRig.group);
+    clickableMeshes.push(aucklandFieldRig.hitTarget);
+
+    const thermalSitesRig = createThermalCoastalSitesGroup(0.22);
+    northIslandCrustGroup.add(thermalSitesRig.group);
+    clickableMeshes.push(...thermalSitesRig.hitTargets);
+
     // Constellation Threads connecting the 9 superimposed Matariki stars over NZ
     const constellationEdges = [
       [0, 1],
@@ -668,12 +845,12 @@ export const LakeObservatory3D: React.FC<Props> = ({
       );
     });
 
-    // 5b. Combined Overhead Milky Way, Southern Cross (Te Punga) & Abu Toru (The Pot / Orion's Belt)
+    // 5b. Combined Overhead Milky Way, Southern Cross (Te Punga) & Tautoru (The Pot / Orion's Belt)
     const matarikiNode = MAUNGA_STAR_NODES[3];
     const matarikiXZ = geoToWorld(matarikiNode.lat, matarikiNode.lon);
     const matarikiCenter = new THREE.Vector3(
       matarikiXZ.x,
-      5.4 + (1 - matarikiNode.starYRatio) * 2.4,
+      8.5 + (1 - matarikiNode.starYRatio) * 5.0,
       matarikiXZ.z
     );
     const celestialSkyRig = createCelestialSkyRig(starGlowTex, matarikiCenter);
@@ -898,7 +1075,7 @@ export const LakeObservatory3D: React.FC<Props> = ({
     let pointerDownPos = { x: 0, y: 0 };
     let lastHoverTime = 0;
 
-    const getHitEntity = (clientX: number, clientY: number) => {
+    const getHitTarget = (clientX: number, clientY: number) => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -906,11 +1083,24 @@ export const LakeObservatory3D: React.FC<Props> = ({
       const hits = raycaster.intersectObjects(clickableMeshes, false);
       if (hits.length === 0) return null;
       const data = hits[0].object.userData as {
-        kind?: 'maunga' | 'planet' | 'celestial';
+        kind?: 'maunga' | 'planet' | 'celestial' | 'ni-landmark';
         id?: string;
+        title?: string;
+        detail?: string;
+        worldX?: number;
+        worldZ?: number;
       };
       if (!data.kind || !data.id) return null;
 
+      if (data.kind === 'ni-landmark') {
+        return {
+          kind: 'ni-landmark' as const,
+          title: data.title ?? 'North Island Mountain',
+          detail: data.detail ?? '',
+          worldX: data.worldX ?? 0,
+          worldZ: data.worldZ ?? 0,
+        };
+      }
       if (data.kind === 'maunga') {
         const node = MAUNGA_STAR_NODES.find((m) => m.id === data.id);
         return node ? ({ kind: 'maunga', item: node } as SelectedEntity) : null;
@@ -938,8 +1128,11 @@ export const LakeObservatory3D: React.FC<Props> = ({
       );
       if (moveDist > 7) return;
 
-      const hit = getHitEntity(e.clientX, e.clientY);
-      if (hit) {
+      const hit = getHitTarget(e.clientX, e.clientY);
+      if (hit && hit.kind === 'ni-landmark') {
+        spawnRippleAt(hit.worldX, hit.worldZ, 0xe29d54, 3.6);
+        setHoveredInfo({ title: hit.title, detail: hit.detail });
+      } else if (hit) {
         onSelectRef.current(hit, true);
       } else {
         const rect = renderer.domElement.getBoundingClientRect();
@@ -964,10 +1157,15 @@ export const LakeObservatory3D: React.FC<Props> = ({
       if (now - lastHoverTime < 60) return;
       lastHoverTime = now;
 
-      const hit = getHitEntity(e.clientX, e.clientY);
+      const hit = getHitTarget(e.clientX, e.clientY);
       if (hit) {
         renderer.domElement.style.cursor = 'pointer';
-        if (hit.kind === 'maunga') {
+        if (hit.kind === 'ni-landmark') {
+          setHoveredInfo({
+            title: hit.title,
+            detail: hit.detail,
+          });
+        } else if (hit.kind === 'maunga') {
           setHoveredInfo({
             title: `${hit.item.maungaName} · ${hit.item.starName}`,
             detail: `${hit.item.elevationMeters.toLocaleString()} m · ${hit.item.coordinates}`,
@@ -1010,6 +1208,47 @@ export const LakeObservatory3D: React.FC<Props> = ({
 
     let frameId = 0;
     let disposed = false;
+    let wasUpliftOn = false;
+    let upliftPhase = 0;
+    let standaloneSweep = 0;
+    let lastHudStage = '';
+    let lastHudPct = -1;
+
+    // Precompute key coastal surge positions (zero per-frame allocation)
+    const eastCapeWorld = geoToWorld(-37.68, 178.55);
+    const hawkesBayWorld = geoToWorld(-39.49, 176.92);
+    const taranakiCoastWorld = geoToWorld(-39.28, 173.74);
+    const rangitotoWorld = geoToWorld(-36.787, 174.86);
+    const whakaariWorld = geoToWorld(-37.521, 177.184);
+
+    let firedEastSurge = false;
+    let firedWestSurge = false;
+    let firedAucklandBurst = false;
+    let firedThermal0 = false;
+    let firedThermal1 = false;
+    let firedThermal2 = false;
+
+    const resetUpliftMilestones = () => {
+      firedEastSurge = false;
+      firedWestSurge = false;
+      firedAucklandBurst = false;
+      firedThermal0 = false;
+      firedThermal1 = false;
+      firedThermal2 = false;
+    };
+
+    // Continuous orbital parallax state (no atan2 wraparound jumps across +/-PI)
+    const initOrbitDx = initialPreset.position[0] - initialPreset.target[0];
+    const initOrbitDz = initialPreset.position[2] - initialPreset.target[2];
+    const initOrbitLen = Math.hypot(initOrbitDx, initOrbitDz) || 1;
+    let prevOrbitDirX = initOrbitDx / initOrbitLen;
+    let prevOrbitDirZ = initOrbitDz / initOrbitLen;
+    let continuousOrbitAzimuth = 0;
+    let parallaxPitch = 0;
+    let mwParallaxX = 0;
+    let mwParallaxY = 0;
+    let mwParallaxZ = 0;
+
     const clock = new THREE.Clock();
 
     function afterDraw(cb: () => void) {
@@ -1046,6 +1285,9 @@ export const LakeObservatory3D: React.FC<Props> = ({
         showTrajectoryArc: trajOn,
         isNarrating: speaking,
         activeNarrationId: speakId,
+        narrationStatus: narStatus,
+        narrationProgress: narProgress,
+        upliftActive: upliftOn,
       } = propsRef.current;
 
       if (transitionActive) {
@@ -1095,6 +1337,63 @@ export const LakeObservatory3D: React.FC<Props> = ({
 
       controls.update();
 
+      // Multi-layer Celestial Parallax Scrolling on Orbit & Pan (zero allocations)
+      _vec3A.subVectors(camera.position, controls.target);
+      const horizLen = Math.hypot(_vec3A.x, _vec3A.z);
+      if (horizLen > 0.05) {
+        const curDirX = _vec3A.x / horizLen;
+        const curDirZ = _vec3A.z / horizLen;
+        const cross = prevOrbitDirX * curDirZ - prevOrbitDirZ * curDirX;
+        const dot = THREE.MathUtils.clamp(
+          prevOrbitDirX * curDirX + prevOrbitDirZ * curDirZ,
+          -1,
+          1
+        );
+        continuousOrbitAzimuth -= Math.atan2(cross, dot);
+        prevOrbitDirX = curDirX;
+        prevOrbitDirZ = curDirZ;
+      }
+
+      const orbitDist = Math.max(8, _vec3A.length());
+      const targetPitch = THREE.MathUtils.clamp(_vec3A.y / orbitDist, -1, 1);
+      parallaxPitch = THREE.MathUtils.damp(parallaxPitch, targetPitch, 5.0, dt);
+
+      // Layer 3 (Deep Infinity Stars): 0.88x camera follow + 0.42x azimuthal lag
+      deepSkyParallaxGroup.position.set(
+        camera.position.x * 0.88,
+        Math.max(0, camera.position.y * 0.42),
+        camera.position.z * 0.88
+      );
+      deepSkyParallaxGroup.rotation.y = continuousOrbitAzimuth * 0.42;
+      deepSkyParallaxGroup.rotation.x = parallaxPitch * 0.05;
+
+      // Layer 2 (Mid-Depth Stars & Nebula Wisps): 0.52x camera follow + 0.22x azimuthal lag
+      midSkyParallaxGroup.position.set(
+        camera.position.x * 0.52,
+        Math.max(0, camera.position.y * 0.24),
+        camera.position.z * 0.52
+      );
+      midSkyParallaxGroup.rotation.y = continuousOrbitAzimuth * 0.22;
+      midSkyParallaxGroup.rotation.x = parallaxPitch * 0.09;
+
+      // Layer 1 (Milky Way Galactic River & Mirror): subtle bounded parallax behind NZ constellations
+      const goalMwX = THREE.MathUtils.clamp(_vec3A.x * 0.14, -7.5, 7.5);
+      const goalMwZ = THREE.MathUtils.clamp(_vec3A.z * 0.14, -7.5, 7.5);
+      const goalMwY = THREE.MathUtils.clamp((_vec3A.y - 10) * 0.07, -1.8, 2.4);
+      mwParallaxX = THREE.MathUtils.damp(mwParallaxX, goalMwX, 5.5, dt);
+      mwParallaxY = THREE.MathUtils.damp(mwParallaxY, goalMwY, 5.5, dt);
+      mwParallaxZ = THREE.MathUtils.damp(mwParallaxZ, goalMwZ, 5.5, dt);
+      celestialSkyRig.milkyWayParallaxGroup.position.set(
+        mwParallaxX,
+        mwParallaxY,
+        mwParallaxZ
+      );
+      celestialSkyRig.milkyWayMirrorParallaxGroup.position.set(
+        mwParallaxX,
+        -mwParallaxY,
+        mwParallaxZ
+      );
+
       waterNormalTex.offset.x = (elapsed * 0.014) % 1;
       waterNormalTex.offset.y = (elapsed * 0.01) % 1;
 
@@ -1116,6 +1415,278 @@ export const LakeObservatory3D: React.FC<Props> = ({
         m.uniforms.uTime.value = elapsed;
       });
 
+      // North Island 4-Stage Seafloor Crustal Uplift, 70 Auckland Cones & Thermal Coast Choreography
+      if (upliftOn) {
+        if (!wasUpliftOn) {
+          wasUpliftOn = true;
+          upliftPhase = 0;
+          standaloneSweep = 0;
+          lastHudStage = '';
+          lastHudPct = -1;
+          resetUpliftMilestones();
+        }
+
+        const syncedToAudio = speakId === NORTH_ISLAND_UPLIFT_SYNTHESIS.id;
+        if (syncedToAudio) {
+          if (narStatus === 'loading') {
+            upliftPhase = THREE.MathUtils.damp(upliftPhase, 0.06, 5.0, dt);
+          } else if (narStatus === 'playing') {
+            const target = Math.max(0.06, narProgress);
+            if (target < upliftPhase - 0.15) {
+              resetUpliftMilestones();
+            }
+            upliftPhase = THREE.MathUtils.damp(upliftPhase, target, 4.5, dt);
+          } else if (narStatus === 'paused') {
+            // Hold current stage frozen while narration is paused
+          } else if (narStatus === 'idle' && narProgress >= 0.96) {
+            upliftPhase = THREE.MathUtils.damp(upliftPhase, 1.0, 4.0, dt);
+          } else {
+            // Audio error or interrupted: continue smoothly on timed sweep
+            standaloneSweep += dt / 22;
+            if (standaloneSweep >= 1) {
+              standaloneSweep = 0;
+              resetUpliftMilestones();
+            }
+            upliftPhase = standaloneSweep;
+          }
+        } else {
+          standaloneSweep += dt / 22;
+          if (standaloneSweep >= 1) {
+            standaloneSweep = 0;
+            resetUpliftMilestones();
+          }
+          upliftPhase = standaloneSweep;
+        }
+
+        // Stage 1 (0.00 - 0.22): Submerged seafloor shelf
+        // Stage 2 (0.22 - 0.56): East Cape crustal uplift & primary Maunga emergence
+        // Stage 3 (0.56 - 0.80): 70 Auckland volcanic cones & offshore/central volcanic arc
+        // Stage 4 (0.80 - 1.00): Geothermal veins & coastal hot water sites (Parakai, Hot Water Beach, Cathedral Cove)
+        const stage2T = THREE.MathUtils.clamp((upliftPhase - 0.22) / 0.26, 0, 1);
+        const crustEase = 1 - Math.pow(1 - stage2T, 3);
+        northIslandCrustGroup.position.y = -1.65 * (1 - crustEase);
+        // Subtle East Cape uplift surge tilt leading the tectonic rise (+x, -z)
+        const surgeArc = Math.sin(stage2T * Math.PI);
+        northIslandCrustGroup.rotation.z = surgeArc * 0.036;
+        northIslandCrustGroup.rotation.x = surgeArc * 0.018;
+
+        // Subtle underwater mineral glow while crust rests beneath or breaks the surface
+        if (upliftPhase < 0.56) {
+          nzLandMat.emissive.setHex(0x0b293b);
+          nzLandMat.emissiveIntensity =
+            upliftPhase < 0.22
+              ? 0.32 + Math.sin(elapsed * 2.2) * 0.1
+              : 0.35 * (1 - stage2T);
+        } else {
+          nzLandMat.emissive.setHex(0x000000);
+          nzLandMat.emissiveIntensity = 0;
+        }
+
+        // Stage 2 coastal surge ripples
+        if (upliftPhase >= 0.30 && !firedEastSurge) {
+          firedEastSurge = true;
+          spawnRippleAt(eastCapeWorld.x, eastCapeWorld.z, 0x89d6e6, 7.5);
+          spawnRippleAt(hawkesBayWorld.x, hawkesBayWorld.z, 0x67b7c9, 6.2);
+        }
+        if (upliftPhase >= 0.40 && !firedWestSurge) {
+          firedWestSurge = true;
+          spawnRippleAt(taranakiCoastWorld.x, taranakiCoastWorld.z, 0xe9dfc8, 5.4);
+        }
+
+        // Central 9 Matariki Maunga emerge sequentially after crust rises (0.34 -> 0.56)
+        let mIdx = 0;
+        maungaConesMap.forEach((entry) => {
+          const delay = 0.33 + mIdx * 0.016;
+          const localT = THREE.MathUtils.clamp(
+            (upliftPhase - delay) / 0.14,
+            0,
+            1
+          );
+          const pop =
+            localT <= 0
+              ? 0.02
+              : 1 - Math.pow(1 - localT, 3) * Math.cos(localT * Math.PI * 0.5);
+          entry.upright.group.scale.y = Math.max(0.02, pop);
+          mIdx++;
+        });
+
+        // North Island peaks (mainland axial/shield peaks in Stage 2; volcanic arc & offshore islands in Stage 3)
+        niMountainRigs.forEach((item) => {
+          if (item.isOffshore) {
+            const islandRise = THREE.MathUtils.clamp(
+              (upliftPhase - 0.54) / 0.16,
+              0,
+              1
+            );
+            const islandEase = 1 - Math.pow(1 - islandRise, 3);
+            item.rig.group.position.y =
+              -1.15 * (1 - islandEase) + item.rig.baseElevation * islandEase;
+            const popT = THREE.MathUtils.clamp(
+              (upliftPhase - 0.58 - item.orderRatio * 0.08) / 0.14,
+              0,
+              1
+            );
+            item.rig.group.scale.y =
+              popT <= 0 ? 0.02 : 1 - Math.pow(1 - popT, 3);
+          } else {
+            const startPhase = item.rig.isVolcanicActive
+              ? 0.56 + item.orderRatio * 0.1
+              : 0.34 + item.orderRatio * 0.14;
+            const localT = THREE.MathUtils.clamp(
+              (upliftPhase - startPhase) / 0.14,
+              0,
+              1
+            );
+            item.rig.group.scale.y =
+              localT <= 0 ? 0.02 : 1 - Math.pow(1 - localT, 3);
+          }
+        });
+
+        // Stage 3 (0.56 - 0.80): 70 Auckland Volcanic Cones pop up with magma flare
+        aucklandFieldRig.baseTransforms.forEach((bt, idx) => {
+          const delay = 0.56 + (idx / 70) * 0.18;
+          const localT = THREE.MathUtils.clamp(
+            (upliftPhase - delay) / 0.09,
+            0,
+            1
+          );
+          const pop = localT <= 0 ? 0.02 : 1 - Math.pow(1 - localT, 3);
+          _dummy.position.set(bt.x, 0.22, bt.z);
+          _dummy.rotation.set(0, bt.rotY, 0);
+          _dummy.scale.set(
+            bt.scale,
+            bt.scale * Math.max(0.02, pop),
+            bt.scale
+          );
+          _dummy.updateMatrix();
+          aucklandFieldRig.conesInstanced.setMatrixAt(idx, _dummy.matrix);
+        });
+        aucklandFieldRig.conesInstanced.instanceMatrix.needsUpdate = true;
+
+        const aucklandMat = aucklandFieldRig.conesInstanced
+          .material as THREE.MeshStandardMaterial;
+        if (upliftPhase >= 0.55 && upliftPhase <= 0.82) {
+          const flare = Math.sin(
+            THREE.MathUtils.clamp((upliftPhase - 0.55) / 0.27, 0, 1) * Math.PI
+          );
+          aucklandMat.emissiveIntensity = 0.45 + flare * 1.45;
+        } else {
+          aucklandMat.emissiveIntensity = 0.45;
+        }
+
+        if (upliftPhase >= 0.62 && !firedAucklandBurst) {
+          firedAucklandBurst = true;
+          spawnRippleAt(rangitotoWorld.x, rangitotoWorld.z, 0xd96b43, 5.2);
+          spawnRippleAt(whakaariWorld.x, whakaariWorld.z, 0xff7b3b, 4.6);
+        }
+
+        // Stage 4 (0.80 - 1.00): Subterranean thermal veins & coastal hot springs awaken
+        const stage4T = THREE.MathUtils.clamp((upliftPhase - 0.8) / 0.18, 0, 1);
+        thermalSitesRig.veinMat.opacity =
+          upliftPhase < 0.78
+            ? 0.06
+            : 0.48 + Math.sin(stage4T * Math.PI) * 0.47;
+
+        thermalSitesRig.sites.forEach((site, sIdx) => {
+          const localT = THREE.MathUtils.clamp(
+            (upliftPhase - (0.8 + sIdx * 0.045)) / 0.1,
+            0,
+            1
+          );
+          const s = localT <= 0 ? 0.02 : 1 - Math.pow(1 - localT, 3);
+          site.pool.scale.setScalar(s);
+          site.ring.scale.setScalar(
+            s * (1 + Math.sin(elapsed * 3.0 + sIdx) * 0.08 * localT)
+          );
+        });
+
+        if (upliftPhase >= 0.82 && !firedThermal0 && thermalSitesRig.sites[0]) {
+          firedThermal0 = true;
+          const st = thermalSitesRig.sites[0];
+          spawnRippleAt(st.worldX, st.worldZ, st.color, 4.2);
+        }
+        if (upliftPhase >= 0.87 && !firedThermal1 && thermalSitesRig.sites[1]) {
+          firedThermal1 = true;
+          const st = thermalSitesRig.sites[1];
+          spawnRippleAt(st.worldX, st.worldZ, st.color, 4.6);
+        }
+        if (upliftPhase >= 0.92 && !firedThermal2 && thermalSitesRig.sites[2]) {
+          firedThermal2 = true;
+          const st = thermalSitesRig.sites[2];
+          spawnRippleAt(st.worldX, st.worldZ, st.color, 4.6);
+        }
+
+        // Update HUD state only when stage label or integer % changes meaningfully
+        const stageNum =
+          upliftPhase < 0.22
+            ? '01/04'
+            : upliftPhase < 0.56
+              ? '02/04'
+              : upliftPhase < 0.8
+                ? '03/04'
+                : '04/04';
+        const stageLabel =
+          upliftPhase < 0.22
+            ? 'Submerged Seafloor Shelf'
+            : upliftPhase < 0.56
+              ? 'East Cape Crustal Uplift'
+              : upliftPhase < 0.8
+                ? '70 Auckland Cones & Volcanic Arc'
+                : 'Thermal Veins & Hot Water Beaches';
+        const pct = Math.round(upliftPhase * 100);
+        if (stageNum !== lastHudStage || Math.abs(pct - lastHudPct) >= 2) {
+          lastHudStage = stageNum;
+          lastHudPct = pct;
+          setUpliftHud({ stageNum, label: stageLabel, percent: pct });
+        }
+      } else if (wasUpliftOn) {
+        wasUpliftOn = false;
+        upliftPhase = 0;
+        standaloneSweep = 0;
+        resetUpliftMilestones();
+        northIslandCrustGroup.position.y = 0;
+        northIslandCrustGroup.rotation.set(0, 0, 0);
+        nzLandMat.emissive.setHex(0x000000);
+        nzLandMat.emissiveIntensity = 0;
+        maungaConesMap.forEach((entry) => {
+          entry.upright.group.scale.y = 1;
+        });
+        niMountainRigs.forEach((item) => {
+          item.rig.group.position.y = item.rig.baseElevation;
+          item.rig.group.scale.y = 1;
+        });
+        aucklandFieldRig.baseTransforms.forEach((bt, idx) => {
+          _dummy.position.set(bt.x, 0.22, bt.z);
+          _dummy.rotation.set(0, bt.rotY, 0);
+          _dummy.scale.set(bt.scale, bt.scale, bt.scale);
+          _dummy.updateMatrix();
+          aucklandFieldRig.conesInstanced.setMatrixAt(idx, _dummy.matrix);
+        });
+        aucklandFieldRig.conesInstanced.instanceMatrix.needsUpdate = true;
+        (
+          aucklandFieldRig.conesInstanced
+            .material as THREE.MeshStandardMaterial
+        ).emissiveIntensity = 0.45;
+        thermalSitesRig.veinMat.opacity = 0.48;
+        thermalSitesRig.sites.forEach((site) => {
+          site.pool.scale.setScalar(1);
+          site.ring.scale.setScalar(1);
+        });
+      }
+
+      if (skyVis) {
+        for (let i = 0; i < celestialSkyRig.twinkleSprites.length; i++) {
+          const ts = celestialSkyRig.twinkleSprites[i];
+          const wave =
+            0.6 * Math.sin(elapsed * ts.speed + ts.phase) +
+            0.4 * Math.cos(elapsed * ts.speed * 2.13 + ts.phase * 1.7);
+          ts.sprite.scale.setScalar(ts.baseScale * (1 + wave * 0.09));
+          (ts.sprite.material as THREE.SpriteMaterial).opacity =
+            THREE.MathUtils.clamp(ts.baseOpacity + wave * 0.14, 0.2, 1.0);
+        }
+      }
+
+      let mStarIdx = 0;
       maungaConesMap.forEach((entry, id) => {
         const isSel = sel.kind === 'maunga' && sel.item.id === id;
         const isSpeakingThis = speaking && speakId === id;
@@ -1126,13 +1697,23 @@ export const LakeObservatory3D: React.FC<Props> = ({
           isSpeakingThis ? 0xe29d54 : isSel ? 0xe9dfc8 : 0x67b7c9
         );
 
-        const starScale = isSel
+        const twinkleWave =
+          0.6 * Math.sin(elapsed * (1.25 + mStarIdx * 0.23) + mStarIdx * 1.7) +
+          0.4 * Math.cos(elapsed * (2.6 + mStarIdx * 0.31) + mStarIdx * 0.9);
+        const baseStarScale = isSel
           ? 1.9 + Math.sin(elapsed * 2.5) * 0.2
           : id === 'matariki-tongariro'
             ? 1.45
             : 0.95;
+        const starScale = baseStarScale * (1 + twinkleWave * 0.085);
         entry.starSprite.scale.setScalar(starScale);
+        (entry.starSprite.material as THREE.SpriteMaterial).opacity = isSel
+          ? 0.98
+          : 0.84 + twinkleWave * 0.12;
         entry.mirrorStarSprite.scale.setScalar(starScale * 0.85);
+        (entry.mirrorStarSprite.material as THREE.SpriteMaterial).opacity =
+          0.7 + twinkleWave * 0.12;
+        mStarIdx++;
 
         entry.beamMats.forEach((bm, idx) => {
           const baseOp = idx === 0 ? 0.22 : idx === 1 ? 0.18 : 0.14;
@@ -1334,9 +1915,31 @@ export const LakeObservatory3D: React.FC<Props> = ({
             ·
           </span>
           <span>
-            Milky Way, Te Punga (Crux), Abu Toru & Matariki over NZ
+            Milky Way, Te Punga (Crux), Tautoru & Matariki over NZ
           </span>
         </div>
+
+        {upliftActive && upliftHud && (
+          <div className="rounded-lg border border-[#4D2E20] bg-[#120D0A]/92 px-3.5 py-2 text-xs min-w-[260px]">
+            <div className="flex items-center justify-between gap-4">
+              <span className="font-mono uppercase tracking-wider text-[#D96B43]">
+                Stage {upliftHud.stageNum}
+              </span>
+              <span className="font-mono tabular-nums text-[#E29D54]">
+                {upliftHud.percent}%
+              </span>
+            </div>
+            <div className="mt-0.5 font-medium text-[#F4EFE4]">
+              {upliftHud.label}
+            </div>
+            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[#241610]">
+              <div
+                className="h-full bg-[#D96B43] transition-[width] duration-150"
+                style={{ width: `${upliftHud.percent}%` }}
+              />
+            </div>
+          </div>
+        )}
 
         {hoveredInfo && (
           <div className="rounded-lg border border-[#273B5E] bg-[#091121]/95 px-3.5 py-2 text-xs">
@@ -1449,6 +2052,19 @@ export const LakeObservatory3D: React.FC<Props> = ({
               >
                 <Eye className="h-3.5 w-3.5" />
                 <span>Conduit & Iluru</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleUplift}
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  upliftActive
+                    ? 'border-[#D96B43]/80 bg-[#241310] text-[#F4B8A2]'
+                    : 'border-[#1E2C45] bg-[#0B111E] text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Mountain className="h-3.5 w-3.5" />
+                <span>Seafloor Uplift</span>
               </button>
 
               <button

@@ -1,11 +1,23 @@
 import * as THREE from 'three';
+import { createScintillatingStarMaterial } from './proceduralGeometries';
+
+export interface TwinkleSpriteEntry {
+  sprite: THREE.Sprite;
+  baseScale: number;
+  baseOpacity: number;
+  phase: number;
+  speed: number;
+}
 
 export interface CelestialSkyRig {
   group: THREE.Group;
   reflectionGroup: THREE.Group;
+  milkyWayParallaxGroup: THREE.Group;
+  milkyWayMirrorParallaxGroup: THREE.Group;
   clickableMeshes: THREE.Object3D[];
   shimmerMaterials: THREE.ShaderMaterial[];
   featureFocusRings: Map<string, THREE.Mesh>;
+  twinkleSprites: TwinkleSpriteEntry[];
 }
 
 function createStarSprite(
@@ -112,9 +124,15 @@ export function createCelestialSkyRig(
 ): CelestialSkyRig {
   const group = new THREE.Group();
   const reflectionGroup = new THREE.Group();
+  const milkyWayParallaxGroup = new THREE.Group();
+  const milkyWayMirrorParallaxGroup = new THREE.Group();
+  group.add(milkyWayParallaxGroup);
+  reflectionGroup.add(milkyWayMirrorParallaxGroup);
+
   const clickableMeshes: THREE.Object3D[] = [];
   const shimmerMaterials: THREE.ShaderMaterial[] = [];
   const featureFocusRings = new Map<string, THREE.Mesh>();
+  const twinkleSprites: TwinkleSpriteEntry[] = [];
 
   // =========================================================================
   // 1. MILKY WAY ARCH OVER NEW ZEALAND (Te Ika-roa / Te Mangōroa)
@@ -139,7 +157,7 @@ export function createCelestialSkyRig(
   const mwOuterGeo = new THREE.TubeGeometry(milkyWayCurve, 96, 4.4, 16, false);
   const mwOuterMesh = new THREE.Mesh(mwOuterGeo, mwOuterMat);
   mwOuterMesh.scale.set(1.35, 0.55, 1.0);
-  group.add(mwOuterMesh);
+  milkyWayParallaxGroup.add(mwOuterMesh);
 
   // Inner warm starlight spine
   const mwInnerMat = createMilkyWayRibbonMaterial(0xe9dfc8, 0.14);
@@ -147,7 +165,7 @@ export function createCelestialSkyRig(
   const mwInnerGeo = new THREE.TubeGeometry(milkyWayCurve, 96, 2.1, 14, false);
   const mwInnerMesh = new THREE.Mesh(mwInnerGeo, mwInnerMat);
   mwInnerMesh.scale.set(1.2, 0.48, 1.0);
-  group.add(mwInnerMesh);
+  milkyWayParallaxGroup.add(mwInnerMesh);
 
   // Mirrored Milky Way glow below the water surface
   const mwMirrorMat = createMilkyWayRibbonMaterial(0x5da9c4, 0.1);
@@ -161,24 +179,25 @@ export function createCelestialSkyRig(
   );
   const mwMirrorMesh = new THREE.Mesh(mwMirrorGeo, mwMirrorMat);
   mwMirrorMesh.scale.set(1.3, 0.5, 1.0);
-  reflectionGroup.add(mwMirrorMesh);
+  milkyWayMirrorParallaxGroup.add(mwMirrorMesh);
 
-  // Dense InstancedMesh of 850 Galactic stars clustered along the Milky Way river
+  // Dense InstancedMesh of 850 Galactic stars clustered along the Milky Way river with independent scintillation
   const mwStarCount = 850;
-  const mwStarGeo = new THREE.SphereGeometry(0.11, 6, 6);
-  const mwStarMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.9,
-  });
+  const mwStarGeo = new THREE.SphereGeometry(0.115, 6, 6);
+  const mwMirrorStarGeo = mwStarGeo.clone();
+  const mwStarMat = createScintillatingStarMaterial(0xffffff, 0.9, 0.36, 0.14);
+  const mwMirrorStarMat = createScintillatingStarMaterial(
+    0x89d6e6,
+    0.44,
+    0.42,
+    0.16
+  );
+  shimmerMaterials.push(mwStarMat, mwMirrorStarMat);
+
   const mwStars = new THREE.InstancedMesh(mwStarGeo, mwStarMat, mwStarCount);
   const mwMirrorStars = new THREE.InstancedMesh(
-    mwStarGeo,
-    new THREE.MeshBasicMaterial({
-      color: 0x89d6e6,
-      transparent: true,
-      opacity: 0.42,
-    }),
+    mwMirrorStarGeo,
+    mwMirrorStarMat,
     mwStarCount
   );
 
@@ -202,6 +221,10 @@ export function createCelestialSkyRig(
     new THREE.Color(0xf9f7f2),
   ];
 
+  const mwColors = new Float32Array(mwStarCount * 3);
+  const mwTwinkle = new Float32Array(mwStarCount * 2);
+  const mwMirrorTwinkle = new Float32Array(mwStarCount * 2);
+
   for (let i = 0; i < mwStarCount; i++) {
     const t = 0.03 + rand() * 0.94;
     milkyWayCurve.getPointAt(t, pt);
@@ -220,33 +243,60 @@ export function createCelestialSkyRig(
     const sz = pt.z + side.z * lateral;
 
     dummy.position.set(sx, sy, sz);
-    const s = 0.38 + rand() * 1.15;
+    const s = 0.42 + rand() * 1.15;
     dummy.scale.setScalar(s);
     dummy.updateMatrix();
     mwStars.setMatrixAt(i, dummy.matrix);
-    mwStars.setColorAt(i, palette[Math.floor(rand() * palette.length)]);
+
+    const col = palette[Math.floor(rand() * palette.length)];
+    mwColors[i * 3] = col.r;
+    mwColors[i * 3 + 1] = col.g;
+    mwColors[i * 3 + 2] = col.b;
+
+    const phase = rand() * Math.PI * 2;
+    const speed = 0.75 + rand() * 1.95;
+    mwTwinkle[i * 2] = phase;
+    mwTwinkle[i * 2 + 1] = speed;
+    mwMirrorTwinkle[i * 2] = phase + 0.8;
+    mwMirrorTwinkle[i * 2 + 1] = speed * 1.25;
 
     // Water reflection star
     dummy.position.set(sx, -sy, sz);
-    dummy.scale.setScalar(s * 0.82);
+    dummy.scale.setScalar(s * 0.84);
     dummy.updateMatrix();
     mwMirrorStars.setMatrixAt(i, dummy.matrix);
   }
+  mwStarGeo.setAttribute(
+    'aStarColor',
+    new THREE.InstancedBufferAttribute(mwColors, 3)
+  );
+  mwStarGeo.setAttribute(
+    'aTwinkle',
+    new THREE.InstancedBufferAttribute(mwTwinkle, 2)
+  );
+  mwMirrorStarGeo.setAttribute(
+    'aStarColor',
+    new THREE.InstancedBufferAttribute(mwColors, 3)
+  );
+  mwMirrorStarGeo.setAttribute(
+    'aTwinkle',
+    new THREE.InstancedBufferAttribute(mwMirrorTwinkle, 2)
+  );
+
   mwStars.instanceMatrix.needsUpdate = true;
-  if (mwStars.instanceColor) mwStars.instanceColor.needsUpdate = true;
   mwStars.computeBoundingSphere();
-  group.add(mwStars);
+  milkyWayParallaxGroup.add(mwStars);
 
   mwMirrorStars.instanceMatrix.needsUpdate = true;
   mwMirrorStars.computeBoundingSphere();
-  reflectionGroup.add(mwMirrorStars);
+  milkyWayMirrorParallaxGroup.add(mwMirrorStars);
 
   // Invisible interactive hit tube for clicking/hovering the Milky Way
   const mwHitGeo = new THREE.TubeGeometry(milkyWayCurve, 32, 3.2, 8, false);
   const mwHitMat = new THREE.MeshBasicMaterial({ visible: false });
   const mwHitMesh = new THREE.Mesh(mwHitGeo, mwHitMat);
   mwHitMesh.userData = { kind: 'celestial', id: 'milky-way-te-ikaroa' };
-  group.add(mwHitMesh);
+  milkyWayParallaxGroup.add(mwHitMesh);
   clickableMeshes.push(mwHitMesh);
 
   // =========================================================================
@@ -308,12 +358,32 @@ export function createCelestialSkyRig(
     const p = cruxWorldPos[i];
     const mp = cruxMirrorPos[i];
     cruxGroup.add(createStarDot(p, star.size, star.color));
-    cruxGroup.add(createStarSprite(starGlowTex, p, star.color, star.glow, 0.95));
+    const sp = createStarSprite(starGlowTex, p, star.color, star.glow, 0.95);
+    cruxGroup.add(sp);
+    twinkleSprites.push({
+      sprite: sp,
+      baseScale: star.glow,
+      baseOpacity: 0.92,
+      phase: i * 1.37,
+      speed: 1.15 + i * 0.24,
+    });
 
     cruxMirrorGroup.add(createStarDot(mp, star.size * 0.85, star.color, 0.65));
-    cruxMirrorGroup.add(
-      createStarSprite(starGlowTex, mp, 0x7fd2e6, star.glow * 0.78, 0.6)
+    const msp = createStarSprite(
+      starGlowTex,
+      mp,
+      0x7fd2e6,
+      star.glow * 0.78,
+      0.6
     );
+    cruxMirrorGroup.add(msp);
+    twinkleSprites.push({
+      sprite: msp,
+      baseScale: star.glow * 0.78,
+      baseOpacity: 0.58,
+      phase: i * 1.37 + 0.9,
+      speed: 1.45 + i * 0.24,
+    });
   });
 
   // Cross axes: Gacrux (0) <-> Acrux (1) and Mimosa (2) <-> Imai (3)
@@ -350,14 +420,40 @@ export function createCelestialSkyRig(
   [
     { pos: hadarPos, color: 0xbde4ff, size: 0.22, glow: 1.95 },
     { pos: alphaCenPos, color: 0xffe8b8, size: 0.25, glow: 2.35 },
-  ].forEach((ptr) => {
+  ].forEach((ptr, pIdx) => {
     const mp = new THREE.Vector3(ptr.pos.x, -ptr.pos.y, ptr.pos.z);
     cruxGroup.add(createStarDot(ptr.pos, ptr.size, ptr.color));
-    cruxGroup.add(createStarSprite(starGlowTex, ptr.pos, ptr.color, ptr.glow, 0.92));
-    cruxMirrorGroup.add(createStarDot(mp, ptr.size * 0.85, ptr.color, 0.6));
-    cruxMirrorGroup.add(
-      createStarSprite(starGlowTex, mp, 0x7fd2e6, ptr.glow * 0.72, 0.55)
+    const sp = createStarSprite(
+      starGlowTex,
+      ptr.pos,
+      ptr.color,
+      ptr.glow,
+      0.92
     );
+    cruxGroup.add(sp);
+    twinkleSprites.push({
+      sprite: sp,
+      baseScale: ptr.glow,
+      baseOpacity: 0.9,
+      phase: 3.1 + pIdx * 1.8,
+      speed: 1.2 + pIdx * 0.35,
+    });
+    cruxMirrorGroup.add(createStarDot(mp, ptr.size * 0.85, ptr.color, 0.6));
+    const msp = createStarSprite(
+      starGlowTex,
+      mp,
+      0x7fd2e6,
+      ptr.glow * 0.72,
+      0.55
+    );
+    cruxMirrorGroup.add(msp);
+    twinkleSprites.push({
+      sprite: msp,
+      baseScale: ptr.glow * 0.72,
+      baseOpacity: 0.55,
+      phase: 3.9 + pIdx * 1.8,
+      speed: 1.5 + pIdx * 0.35,
+    });
   });
   cruxGroup.add(createConstellationLine(hadarPos, alphaCenPos, 0x9ec9dc, 0.36));
   cruxMirrorGroup.add(
@@ -394,7 +490,7 @@ export function createCelestialSkyRig(
   clickableMeshes.push(cruxHitMesh);
 
   // =========================================================================
-  // 3. ABU TORU · TE TAUTORU (THE PATH OF THREE · THE POT / ORION'S BELT)
+  // 3. TE TAUTORU · TAUTORU (THE ROW OF THREE · THE POT / ORION'S BELT)
   // Positioned in the northern sky above North Island, pointing directly to Matariki!
   // Southern Hemisphere "The Pot" orientation: 3-star Belt = base, curving Sword + M42 = handle upward
   // =========================================================================
@@ -437,15 +533,35 @@ export function createCelestialSkyRig(
     { pos: bellatrixPos, color: 0xcfe8ff, size: 0.18, glow: 1.5 },
   ];
 
-  potStars.forEach((s) => {
+  potStars.forEach((s, idx) => {
     const mp = new THREE.Vector3(s.pos.x, -s.pos.y, s.pos.z);
     potGroup.add(createStarDot(s.pos, s.size, s.color));
-    potGroup.add(createStarSprite(starGlowTex, s.pos, s.color, s.glow, 0.95));
+    const sp = createStarSprite(starGlowTex, s.pos, s.color, s.glow, 0.95);
+    potGroup.add(sp);
+    twinkleSprites.push({
+      sprite: sp,
+      baseScale: s.glow,
+      baseOpacity: 0.92,
+      phase: 0.5 + idx * 1.13,
+      speed: 1.05 + (idx % 4) * 0.32,
+    });
 
     potMirrorGroup.add(createStarDot(mp, s.size * 0.82, s.color, 0.62));
-    potMirrorGroup.add(
-      createStarSprite(starGlowTex, mp, 0x89d6e6, s.glow * 0.72, 0.56)
+    const msp = createStarSprite(
+      starGlowTex,
+      mp,
+      0x89d6e6,
+      s.glow * 0.72,
+      0.56
     );
+    potMirrorGroup.add(msp);
+    twinkleSprites.push({
+      sprite: msp,
+      baseScale: s.glow * 0.72,
+      baseOpacity: 0.55,
+      phase: 1.4 + idx * 1.13,
+      speed: 1.35 + (idx % 4) * 0.32,
+    });
   });
 
   // Bright Path of Three line (Alnitak -> Alnilam -> Mintaka)
@@ -492,7 +608,7 @@ export function createCelestialSkyRig(
     );
   });
 
-  // Guiding Sky Sightline: "Abu Toru (The Path of Three)" pointing directly across to Matariki!
+  // Guiding Sky Sightline: "Te Tautoru (Orion's Belt)" pointing directly across to Matariki!
   potGroup.add(
     createConstellationLine(alnitakPos, matarikiCenter, 0xf3dfb6, 0.42)
   );
@@ -517,7 +633,7 @@ export function createCelestialSkyRig(
     )
   );
 
-  // Selection halo & hit sphere for Abu Toru / The Pot
+  // Selection halo & hit sphere for Tautoru / The Pot
   const potHaloGeo = new THREE.RingGeometry(2.7, 2.95, 48);
   const potHaloMat = new THREE.MeshBasicMaterial({
     color: 0xf3dfb6,
@@ -530,22 +646,25 @@ export function createCelestialSkyRig(
   potHalo.position.copy(beltCenter);
   potHalo.lookAt(0, 3, 12);
   potGroup.add(potHalo);
-  featureFocusRings.set('abu-toru-orions-belt', potHalo);
+  featureFocusRings.set('tautoru-orions-belt', potHalo);
 
   const potHitMesh = new THREE.Mesh(
     new THREE.SphereGeometry(3.4, 12, 12),
     new THREE.MeshBasicMaterial({ visible: false })
   );
   potHitMesh.position.copy(beltCenter);
-  potHitMesh.userData = { kind: 'celestial', id: 'abu-toru-orions-belt' };
+  potHitMesh.userData = { kind: 'celestial', id: 'tautoru-orions-belt' };
   potGroup.add(potHitMesh);
   clickableMeshes.push(potHitMesh);
 
   return {
     group,
     reflectionGroup,
+    milkyWayParallaxGroup,
+    milkyWayMirrorParallaxGroup,
     clickableMeshes,
     shimmerMaterials,
     featureFocusRings,
+    twinkleSprites,
   };
 }

@@ -32,6 +32,10 @@ class ObservatoryAudioEngine {
   private audioEl: HTMLAudioElement | null = null;
   private objectUrl: string | null = null;
   private requestCounter = 0;
+  private fallbackTimer: number | null = null;
+  private fallbackStartMs = 0;
+  private fallbackDurationSec = 0;
+  private fallbackPausedOffsetSec = 0;
 
   private state: AudioEngineState = {
     ambientEnabled: false,
@@ -254,7 +258,15 @@ class ObservatoryAudioEngine {
     osc2.stop(now + 1.6);
   }
 
+  private clearFallbackTimer() {
+    if (this.fallbackTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.fallbackTimer);
+      this.fallbackTimer = null;
+    }
+  }
+
   private cleanupAudioElement() {
+    this.clearFallbackTimer();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -393,10 +405,30 @@ class ObservatoryAudioEngine {
     utterance.onstart = () => {
       if (reqId !== this.requestCounter) return;
       this.duckAmbient(true);
+      this.fallbackDurationSec = Math.max(6, req.text.length / 13.5);
+      this.fallbackPausedOffsetSec = 0;
+      this.fallbackStartMs = performance.now();
+      this.clearFallbackTimer();
+      this.fallbackTimer = window.setInterval(() => {
+        if (reqId !== this.requestCounter) return;
+        const elapsedSec =
+          this.fallbackPausedOffsetSec +
+          (performance.now() - this.fallbackStartMs) / 1000;
+        const progress = Math.min(0.99, elapsedSec / this.fallbackDurationSec);
+        this.emit({
+          currentTime: Math.min(elapsedSec, this.fallbackDurationSec),
+          duration: this.fallbackDurationSec,
+          progress,
+        });
+      }, 150);
+
       this.emit({
         narrationStatus: 'playing',
         activeId: req.id,
         activeTitle: req.title,
+        progress: 0.01,
+        currentTime: 0,
+        duration: this.fallbackDurationSec,
         errorMessage: null,
         usingLocalFallback: true,
       });
@@ -404,6 +436,7 @@ class ObservatoryAudioEngine {
 
     utterance.onend = () => {
       if (reqId !== this.requestCounter) return;
+      this.clearFallbackTimer();
       this.duckAmbient(false);
       this.emit({
         narrationStatus: 'idle',
@@ -417,6 +450,9 @@ class ObservatoryAudioEngine {
 
   pauseNarration() {
     if (this.state.usingLocalFallback && 'speechSynthesis' in window) {
+      this.clearFallbackTimer();
+      this.fallbackPausedOffsetSec +=
+        (performance.now() - this.fallbackStartMs) / 1000;
       window.speechSynthesis.pause();
       this.duckAmbient(false);
       this.emit({ narrationStatus: 'paused' });
@@ -432,6 +468,19 @@ class ObservatoryAudioEngine {
   resumeNarration() {
     if (this.state.usingLocalFallback && 'speechSynthesis' in window) {
       window.speechSynthesis.resume();
+      this.fallbackStartMs = performance.now();
+      this.clearFallbackTimer();
+      this.fallbackTimer = window.setInterval(() => {
+        const elapsedSec =
+          this.fallbackPausedOffsetSec +
+          (performance.now() - this.fallbackStartMs) / 1000;
+        const progress = Math.min(0.99, elapsedSec / this.fallbackDurationSec);
+        this.emit({
+          currentTime: Math.min(elapsedSec, this.fallbackDurationSec),
+          duration: this.fallbackDurationSec,
+          progress,
+        });
+      }, 150);
       this.duckAmbient(true);
       this.emit({ narrationStatus: 'playing' });
       return;

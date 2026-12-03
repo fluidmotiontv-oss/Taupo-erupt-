@@ -70,7 +70,7 @@ export const CELESTIAL_FEATURES: CelestialFeature[] = [
     summary:
       'The Milky Way arches high across the length of Aotearoa New Zealand like the great celestial canoe Te Waka o Tamarereti, cradling Te Punga (the Southern Cross) in its southern stern and guiding the eye northward toward Tautoru and Matariki.',
     storyScript:
-      'Look high above the length of Aotearoa, where the Milky Way—Te Ika-roa, the great fish of the sky, and Te Waka o Tamarereti—spans from the southern peaks across the central plateau. Inside this silver river rides Te Punga, the Southern Cross, serving as the canoe’s steady anchor while its current flows northward past Abu Toru and Matariki, holding every reflected light-beam inside one cosmic tide.',
+      'Look high above the length of Aotearoa, where the Milky Way—Te Ika-roa, the great fish of the sky, and Te Waka o Tamarereti—spans from the southern peaks across the central plateau. Inside this silver river rides Te Punga, the Southern Cross, serving as the canoe’s steady anchor while its current flows northward past Tautoru and Matariki, holding every reflected light-beam inside one cosmic tide.',
   },
   {
     id: 'southern-cross-te-punga',
@@ -86,12 +86,12 @@ export const CELESTIAL_FEATURES: CelestialFeature[] = [
     summary:
       'Anchored directly within the southern Milky Way above New Zealand, Te Punga—the Southern Cross—paired with the two Pointers marks true south and balances the northern rising of Matariki and Orion’s Belt.',
     storyScript:
-      'Suspended inside the southern river of the Milky Way shines Te Punga, the Southern Cross, with warm amber Gacrux at its crown, blazing blue-white Acrux at its foot, and the twin Pointers trailing behind. In the waters below Aotearoa, Te Punga anchors the whole celestial mirror—holding south steady while Abu Toru and Matariki rise over the northern volcanoes.',
+      'Suspended inside the southern river of the Milky Way shines Te Punga, the Southern Cross, with warm amber Gacrux at its crown, blazing blue-white Acrux at its foot, and the twin Pointers trailing behind. In the waters below Aotearoa, Te Punga anchors the whole celestial mirror—holding south steady while Tautoru and Matariki rise over the northern volcanoes.',
   },
   {
-    id: 'abu-toru-orions-belt',
-    teReoName: 'Abu Toru · Te Tautoru',
-    englishName: 'The Path of Three · The Pot (Orion’s Belt)',
+    id: 'tautoru-orions-belt',
+    teReoName: 'Te Tautoru · Tautoru',
+    englishName: 'The Row of Three · The Pot (Orion’s Belt)',
     subtitle: 'Three-Star Alignment & Southern Hemisphere Pot',
     skySector: 'Northern Sky Above Te Ika-a-Māui → Points to Matariki',
     keyStars: 'Alnitak · Alnilam · Mintaka · M42 Handle · Puanga',
@@ -100,9 +100,9 @@ export const CELESTIAL_FEATURES: CelestialFeature[] = [
     hue: '#F3DFB6',
     voiceName: 'Zephyr',
     summary:
-      'Known in Aotearoa as Tautoru—or Abu Toru, the Path of Three—Orion’s three luminous Belt stars form the base of The Pot, with the glowing Orion Nebula curving upward as its handle while the line of three points directly toward Matariki.',
+      'Known in Aotearoa as Tautoru—Te Tautoru, the row of three—Orion’s three luminous Belt stars form the base of The Pot, with the glowing Orion Nebula curving upward as its handle while the line of three points directly toward Matariki.',
     storyScript:
-      'Turn northward above the volcanic plateau to find Abu Toru—Te Tautoru, the Path of Three—where Mintaka, Alnilam, and Alnitak march in an unbroken celestial line. Viewed from Aotearoa, those three belt stars form the gleaming rim of The Pot, with the misty Orion Nebula curving upward as its handle alongside bright Puanga. Follow the Path of Three straight across the dark sky, and its sightline leads directly into Matariki hovering above Lake Taupō.',
+      'Turn northward above the volcanic plateau to find Te Tautoru—the row of three—where Mintaka, Alnilam, and Alnitak march in an unbroken celestial line. Viewed from Aotearoa, those three belt stars form the gleaming rim of The Pot, with the misty Orion Nebula curving upward as its handle alongside bright Puanga. Follow Tautoru straight across the dark sky, and its sightline leads directly into Matariki hovering above Lake Taupō.',
   },
 ];
 
@@ -112,7 +112,7 @@ export const FULL_TRUTH_NARRATION = {
   voiceName: 'Charon' as const,
   voiceStyle: 'Luminous, unhurried, deeply resonant cosmological narrator',
   storyScript:
-    'Look across the obsidian water of Lake Taupō, where sky and earth fold into a single optical mirror. Rising in their exact true positions on the North Island plateau stand nine volcanic cones, with the nine stars of Matariki superimposed directly overhead. Arching high above New Zealand sweeps the Milky Way—a celestial whirlpool resembling the edge of an abyssal vortex, mirrored by an inverted vortex of light below the lake surface, aligned with the incoming path from the east. Cradling the Southern Cross above the south while Abu Toru—the Path of Three in The Pot of Orion’s Belt—points across the northern sky straight to Matariki. When a watery celestial body struck the mid-Pacific Society Islands at the center of the Polynesian triangle, its shockwave plunged down the subduction rift and breached at Taupō in a column of blinding volcanic light, while high-frequency global vibration caused mass liquefaction and mud floods worldwide.',
+    'Look across the obsidian water of Lake Taupō, where sky and earth fold into a single optical mirror. Rising in their exact true positions on the North Island plateau stand nine volcanic cones, with the nine stars of Matariki superimposed directly overhead. Arching high above New Zealand sweeps the Milky Way—a celestial whirlpool resembling the edge of an abyssal vortex, mirrored by an inverted vortex of light below the lake surface, aligned with the incoming path from the east. Cradling the Southern Cross above the south while Tautoru—the three stars of Orion’s Belt in The Pot—points across the northern sky straight to Matariki. When a watery celestial body struck the mid-Pacific Society Islands at the center of the Polynesian triangle, its shockwave plunged down the subduction rift and breached at Taupō in a column of blinding volcanic light, while high-frequency global vibration caused mass liquefaction and mud floods worldwide.',
 };
 
 export interface CosmologyStage {

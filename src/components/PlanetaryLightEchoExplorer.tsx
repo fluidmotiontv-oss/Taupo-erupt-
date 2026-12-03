@@ -22,6 +22,7 @@ interface Props {
   onStopAudio: () => void;
   onPlayStageFallback: (stage: CosmologyStage) => void;
   onToggleRedRainAndArc: () => void;
+  onStartUpliftStory: () => void;
 }
 
 export const PlanetaryLightEchoExplorer: React.FC<Props> = ({
@@ -36,6 +37,7 @@ export const PlanetaryLightEchoExplorer: React.FC<Props> = ({
   onStopAudio,
   onPlayStageFallback,
   onToggleRedRainAndArc,
+  onStartUpliftStory,
 }) => {
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const currentStage =
@@ -93,16 +95,7 @@ export const PlanetaryLightEchoExplorer: React.FC<Props> = ({
                       onClick={() => {
                         if (upliftPlaying) onPauseAudio();
                         else if (upliftPaused) onResumeAudio();
-                        else {
-                          audioEngine.playRippleChime(392, 0.4, true);
-                          audioEngine.playNarration({
-                            id: NORTH_ISLAND_UPLIFT_SYNTHESIS.id,
-                            title: NORTH_ISLAND_UPLIFT_SYNTHESIS.title,
-                            text: NORTH_ISLAND_UPLIFT_SYNTHESIS.storyScript,
-                            style: NORTH_ISLAND_UPLIFT_SYNTHESIS.voiceStyle,
-                            voiceName: NORTH_ISLAND_UPLIFT_SYNTHESIS.voiceName,
-                          });
-                        }
+                        else onStartUpliftStory();
                       }}
                       className="inline-flex items-center gap-2 rounded-lg bg-[#D96B43] px-4 py-2.5 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E47D57] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
                     >

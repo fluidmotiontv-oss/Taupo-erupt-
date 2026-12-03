@@ -6,6 +6,9 @@ import {
   KERMADEC_IMPACT_GEO,
   TAUPO_CALDERA_GEO,
   ULURU_ILURU_GEO,
+  NorthIslandMountainSpec,
+  AUCKLAND_VOLCANIC_CONES,
+  THERMAL_COASTAL_SITES,
 } from './geoMapData';
 
 export function createRadialGlowTexture(
@@ -71,6 +74,59 @@ export function createWaterNormalTexture(maxAnisotropy = 4): THREE.DataTexture {
   return tex;
 }
 
+export function createScintillatingStarMaterial(
+  tintHex = 0xffffff,
+  baseOpacity = 0.92,
+  intensity = 0.4,
+  scalePulse = 0.16
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uTint: { value: new THREE.Color(tintHex) },
+      uOpacity: { value: baseOpacity },
+      uIntensity: { value: intensity },
+      uScalePulse: { value: scalePulse },
+    },
+    vertexShader: `
+      attribute vec3 aStarColor;
+      attribute vec2 aTwinkle;
+      uniform float uTime;
+      uniform float uIntensity;
+      uniform float uScalePulse;
+      varying vec3 vColor;
+      varying float vTwinkle;
+
+      void main() {
+        float t = uTime * aTwinkle.y + aTwinkle.x;
+        float shimmer = 0.54 * sin(t) + 0.30 * sin(t * 2.17 + 1.37) + 0.16 * cos(t * 3.83 + 2.51);
+        float twinkle = clamp(0.84 + shimmer * uIntensity, 0.32, 1.36);
+
+        float pulse = mix(1.0 - uScalePulse, 1.0 + uScalePulse, clamp((twinkle - 0.4) * 1.1, 0.0, 1.0));
+        vec3 pos = position * pulse;
+        vColor = aStarColor;
+        vTwinkle = twinkle;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTint;
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying float vTwinkle;
+
+      void main() {
+        float alpha = uOpacity * clamp(0.45 + 0.55 * vTwinkle, 0.0, 1.0);
+        gl_FragColor = vec4(vColor * uTint * vTwinkle, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+}
+
 function hashAngle(a: number, seed: number): number {
   return (
     Math.sin(a * 3 + seed) * 0.5 +
@@ -91,10 +147,10 @@ function getConeStyle(id: string): {
 } {
   if (id.includes('ruapehu')) {
     return {
-      baseRadius: 0.62,
-      height: 1.85,
-      craterRadius: 0.14,
-      ridgeAmp: 0.055,
+      baseRadius: 0.36,
+      height: 1.55,
+      craterRadius: 0.085,
+      ridgeAmp: 0.035,
       capColor: 0xd9e4ec,
       capRoughness: 0.36,
       craterColor: 0x5ab8c9,
@@ -103,10 +159,10 @@ function getConeStyle(id: string): {
   }
   if (id.includes('ngauruhoe')) {
     return {
-      baseRadius: 0.38,
-      height: 1.55,
-      craterRadius: 0.08,
-      ridgeAmp: 0.025,
+      baseRadius: 0.19,
+      height: 1.32,
+      craterRadius: 0.048,
+      ridgeAmp: 0.016,
       capColor: 0x9aa2ab,
       capRoughness: 0.58,
       craterColor: 0xd96b43,
@@ -115,22 +171,46 @@ function getConeStyle(id: string): {
   }
   if (id.includes('tongariro')) {
     return {
-      baseRadius: 0.54,
-      height: 1.32,
-      craterRadius: 0.16,
-      ridgeAmp: 0.05,
+      baseRadius: 0.21,
+      height: 1.15,
+      craterRadius: 0.075,
+      ridgeAmp: 0.028,
       capColor: 0x8d9e9b,
       capRoughness: 0.52,
       craterColor: 0x45c4b0,
       seed: 3.7,
     };
   }
+  if (id.includes('hauhungatahi')) {
+    return {
+      baseRadius: 0.28,
+      height: 0.94,
+      craterRadius: 0.06,
+      ridgeAmp: 0.024,
+      capColor: 0x4b626e,
+      capRoughness: 0.56,
+      craterColor: 0x67b7c9,
+      seed: 4.1,
+    };
+  }
+  if (id.includes('pihanga')) {
+    return {
+      baseRadius: 0.26,
+      height: 0.88,
+      craterRadius: 0.055,
+      ridgeAmp: 0.024,
+      capColor: 0x435763,
+      capRoughness: 0.58,
+      craterColor: 0x67b7c9,
+      seed: 5.3,
+    };
+  }
   if (id.includes('kakaramea')) {
     return {
-      baseRadius: 0.44,
-      height: 1.0,
-      craterRadius: 0.1,
-      ridgeAmp: 0.04,
+      baseRadius: 0.25,
+      height: 0.86,
+      craterRadius: 0.058,
+      ridgeAmp: 0.025,
       capColor: 0xb56947,
       capRoughness: 0.62,
       craterColor: 0xe29d54,
@@ -139,10 +219,10 @@ function getConeStyle(id: string): {
   }
   if (id.includes('tauhara')) {
     return {
-      baseRadius: 0.48,
-      height: 1.12,
-      craterRadius: 0.095,
-      ridgeAmp: 0.038,
+      baseRadius: 0.32,
+      height: 0.95,
+      craterRadius: 0.065,
+      ridgeAmp: 0.028,
       capColor: 0x465b6e,
       capRoughness: 0.6,
       craterColor: 0xe9dfc8,
@@ -151,10 +231,10 @@ function getConeStyle(id: string): {
   }
   if (id.includes('titiraupenga')) {
     return {
-      baseRadius: 0.4,
-      height: 0.96,
-      craterRadius: 0.075,
-      ridgeAmp: 0.042,
+      baseRadius: 0.28,
+      height: 0.84,
+      craterRadius: 0.052,
+      ridgeAmp: 0.026,
       capColor: 0x67758a,
       capRoughness: 0.56,
       craterColor: 0x67b7c9,
@@ -162,10 +242,10 @@ function getConeStyle(id: string): {
     };
   }
   return {
-    baseRadius: 0.46,
-    height: 1.08,
-    craterRadius: 0.1,
-    ridgeAmp: 0.04,
+    baseRadius: 0.32,
+    height: 0.92,
+    craterRadius: 0.065,
+    ridgeAmp: 0.026,
     capColor: 0x435763,
     capRoughness: 0.58,
     craterColor: 0x67b7c9,
@@ -633,4 +713,303 @@ export function createIluruTrajectoryGroup(): {
     arcCurve,
     uluruWorldPos,
   };
+}
+
+export interface NorthIslandMountainRig {
+  group: THREE.Group;
+  hitTarget: THREE.Mesh;
+  beaconRing: THREE.Mesh;
+  worldX: number;
+  worldZ: number;
+  baseElevation: number;
+  isVolcanicActive: boolean;
+}
+
+export function createNorthIslandMountainGroup(
+  spec: NorthIslandMountainSpec,
+  groundY = 0.22
+): NorthIslandMountainRig {
+  const { x, z } = geoToWorld(spec.lat, spec.lon);
+  const group = new THREE.Group();
+  const baseElevation = spec.isOffshoreIsland ? 0.02 : groundY;
+  group.position.set(x, baseElevation, z);
+
+  const seed = Math.abs(spec.lat * 13 + spec.lon * 7) % 10;
+  const craterRadius = spec.baseRadius * 0.18;
+
+  // Part 1: Sculpted basalt / greywacke base cone
+  const bodyGeo = buildSculptedConeGeometry(
+    spec.baseRadius,
+    spec.height,
+    craterRadius,
+    0.032,
+    seed,
+    0,
+    1
+  );
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: spec.isVolcanicActive ? 0x2a2f3d : 0x243344,
+    roughness: 0.88,
+    metalness: 0.06,
+    flatShading: true,
+  });
+  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
+  group.add(bodyMesh);
+
+  // Part 2: Upper snow or rhyolitic strata mantle
+  const capGeo = buildSculptedConeGeometry(
+    spec.baseRadius * 0.48,
+    spec.height,
+    craterRadius * 1.04,
+    0.022,
+    seed + 0.4,
+    0.58,
+    1.004
+  );
+  const capMat = new THREE.MeshStandardMaterial({
+    color: spec.capColor,
+    roughness: 0.48,
+    metalness: 0.08,
+    flatShading: true,
+  });
+  const capMesh = new THREE.Mesh(capGeo, capMat);
+  capMesh.scale.set(1.015, 1, 1.015);
+  group.add(capMesh);
+
+  // Part 3: Summit crater / geothermal eye
+  const craterGeo = new THREE.CircleGeometry(craterRadius * 0.9, 18);
+  craterGeo.rotateX(-Math.PI / 2);
+  const craterMat = new THREE.MeshStandardMaterial({
+    color: spec.craterColor,
+    emissive: spec.craterColor,
+    emissiveIntensity: spec.isVolcanicActive ? 0.95 : 0.45,
+    roughness: 0.2,
+    metalness: 0.2,
+  });
+  const craterDisk = new THREE.Mesh(craterGeo, craterMat);
+  craterDisk.position.y = spec.height * 0.945;
+  group.add(craterDisk);
+
+  // Part 4: Grounded perimeter ring
+  const beaconGeo = new THREE.RingGeometry(
+    spec.baseRadius * 0.84,
+    spec.baseRadius * 0.98,
+    24
+  );
+  beaconGeo.rotateX(-Math.PI / 2);
+  const beaconMat = new THREE.MeshBasicMaterial({
+    color: spec.isVolcanicActive ? 0xd96b43 : 0x67b7c9,
+    transparent: true,
+    opacity: 0.24,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const beaconRing = new THREE.Mesh(beaconGeo, beaconMat);
+  beaconRing.position.y = 0.02;
+  group.add(beaconRing);
+
+  // Hit proxy for hover inspection
+  const hitGeo = new THREE.CylinderGeometry(
+    spec.baseRadius * 0.45,
+    spec.baseRadius * 0.95,
+    spec.height + 0.4,
+    8
+  );
+  hitGeo.translate(0, spec.height * 0.5, 0);
+  const hitTarget = new THREE.Mesh(
+    hitGeo,
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  hitTarget.userData = {
+    kind: 'ni-landmark',
+    id: spec.id,
+    title: spec.name,
+    detail: `${spec.elevationMeters.toLocaleString()} m · ${spec.region} (${Math.abs(spec.lat).toFixed(2)}° S, ${spec.lon.toFixed(2)}° E)`,
+    worldX: x,
+    worldZ: z,
+  };
+  group.add(hitTarget);
+
+  return {
+    group,
+    hitTarget,
+    beaconRing,
+    worldX: x,
+    worldZ: z,
+    baseElevation,
+    isVolcanicActive: Boolean(spec.isVolcanicActive),
+  };
+}
+
+export function createAucklandVolcanicFieldGroup(groundY = 0.22): {
+  group: THREE.Group;
+  conesInstanced: THREE.InstancedMesh;
+  hitTarget: THREE.Mesh;
+  baseTransforms: { x: number; z: number; scale: number; rotY: number }[];
+} {
+  const group = new THREE.Group();
+
+  const coneGeo = new THREE.ConeGeometry(0.085, 0.24, 7, 1);
+  coneGeo.translate(0, 0.12, 0);
+  const coneMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0x3b180e,
+    emissiveIntensity: 0.45,
+    roughness: 0.78,
+    metalness: 0.1,
+    flatShading: true,
+  });
+
+  const count = AUCKLAND_VOLCANIC_CONES.length;
+  const conesInstanced = new THREE.InstancedMesh(coneGeo, coneMat, count);
+  conesInstanced.frustumCulled = false;
+
+  const dummy = new THREE.Object3D();
+  const palette = [
+    new THREE.Color(0x6d3b2c),
+    new THREE.Color(0x8c4730),
+    new THREE.Color(0x4c5361),
+    new THREE.Color(0xb05434),
+  ];
+  const baseTransforms: { x: number; z: number; scale: number; rotY: number }[] = [];
+
+  AUCKLAND_VOLCANIC_CONES.forEach((spec, idx) => {
+    const { x, z } = geoToWorld(spec.lat, spec.lon);
+    const rotY = (idx * 1.17) % (Math.PI * 2);
+    baseTransforms.push({ x, z, scale: spec.scale, rotY });
+
+    dummy.position.set(x, groundY, z);
+    dummy.rotation.set(0, rotY, 0);
+    dummy.scale.set(spec.scale, spec.scale, spec.scale);
+    dummy.updateMatrix();
+    conesInstanced.setMatrixAt(idx, dummy.matrix);
+    conesInstanced.setColorAt(idx, palette[idx % palette.length]);
+  });
+
+  conesInstanced.instanceMatrix.needsUpdate = true;
+  if (conesInstanced.instanceColor) conesInstanced.instanceColor.needsUpdate = true;
+  conesInstanced.computeBoundingSphere();
+  group.add(conesInstanced);
+
+  // Subtle Auckland Volcanic Field halo & hit proxy
+  const center = geoToWorld(-36.905, 174.745);
+  const fieldRingGeo = new THREE.RingGeometry(0.95, 1.08, 36);
+  fieldRingGeo.rotateX(-Math.PI / 2);
+  const fieldRingMat = new THREE.MeshBasicMaterial({
+    color: 0xd96b43,
+    transparent: true,
+    opacity: 0.25,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const fieldRing = new THREE.Mesh(fieldRingGeo, fieldRingMat);
+  fieldRing.position.set(center.x, groundY + 0.025, center.z);
+  group.add(fieldRing);
+
+  const hitTarget = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.05, 1.05, 0.7, 12),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  hitTarget.position.set(center.x, groundY + 0.35, center.z);
+  hitTarget.userData = {
+    kind: 'ni-landmark',
+    id: 'auckland-70-cones',
+    title: 'Auckland Volcanic Field · 70 Cones',
+    detail: '70 scoria cones & tuff rings across Tāmaki Makaurau (36.90° S, 174.75° E)',
+    worldX: center.x,
+    worldZ: center.z,
+  };
+  group.add(hitTarget);
+
+  return { group, conesInstanced, hitTarget, baseTransforms };
+}
+
+export interface ThermalSiteVisual {
+  pool: THREE.Mesh;
+  ring: THREE.Mesh;
+  worldX: number;
+  worldZ: number;
+  color: number;
+}
+
+export function createThermalCoastalSitesGroup(groundY = 0.22): {
+  group: THREE.Group;
+  hitTargets: THREE.Mesh[];
+  sites: ThermalSiteVisual[];
+  veinMat: THREE.MeshBasicMaterial;
+} {
+  const group = new THREE.Group();
+  const hitTargets: THREE.Mesh[] = [];
+  const sites: ThermalSiteVisual[] = [];
+
+  THERMAL_COASTAL_SITES.forEach((site) => {
+    const { x, z } = geoToWorld(site.lat, site.lon);
+
+    const poolGeo = new THREE.CircleGeometry(0.18, 20);
+    poolGeo.rotateX(-Math.PI / 2);
+    const poolMat = new THREE.MeshStandardMaterial({
+      color: site.color,
+      emissive: site.color,
+      emissiveIntensity: 0.9,
+      roughness: 0.15,
+      metalness: 0.2,
+    });
+    const pool = new THREE.Mesh(poolGeo, poolMat);
+    pool.position.set(x, groundY + 0.03, z);
+    group.add(pool);
+
+    const ringGeo = new THREE.RingGeometry(0.24, 0.34, 24);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: site.color,
+      transparent: true,
+      opacity: 0.5,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.set(x, groundY + 0.035, z);
+    group.add(ring);
+
+    const hitTarget = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.38, 0.38, 0.5, 8),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hitTarget.position.set(x, groundY + 0.25, z);
+    hitTarget.userData = {
+      kind: 'ni-landmark',
+      id: site.id,
+      title: site.name,
+      detail: `${site.detail} (${Math.abs(site.lat).toFixed(2)}° S, ${site.lon.toFixed(2)}° E)`,
+      worldX: x,
+      worldZ: z,
+    };
+    group.add(hitTarget);
+    hitTargets.push(hitTarget);
+    sites.push({ pool, ring, worldX: x, worldZ: z, color: site.color });
+  });
+
+  // Glowing Taupo -> Rotorua/Tarawera -> Whakaari Volcanic Arc geothermal vein
+  const arcGeoPts = [
+    geoToWorld(-38.8, 175.9), // Taupo
+    geoToWorld(-38.55, 176.2), // Waiotapu / Reporoa
+    geoToWorld(-38.227, 176.506), // Tarawera
+    geoToWorld(-38.106, 176.742), // Putauaki
+    geoToWorld(-37.521, 177.184), // Whakaari
+  ].map((p, i) => new THREE.Vector3(p.x, i === 4 ? 0.05 : groundY + 0.03, p.z));
+  const arcCurve = new THREE.CatmullRomCurve3(arcGeoPts);
+  const veinGeo = new THREE.TubeGeometry(arcCurve, 40, 0.055, 6, false);
+  const veinMat = new THREE.MeshBasicMaterial({
+    color: 0xe2693b,
+    transparent: true,
+    opacity: 0.48,
+  });
+  group.add(new THREE.Mesh(veinGeo, veinMat));
+
+  return { group, hitTargets, sites, veinMat };
 }
